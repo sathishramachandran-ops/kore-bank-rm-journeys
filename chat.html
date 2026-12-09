@@ -31,7 +31,15 @@ h1 { margin: 10px 0 6px; font-weight: 600; font-size: 40px; letter-spacing: -.02
 .logo { height: 34px; width: auto; display: block; background: transparent; }
 .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px minmax(480px, 1fr) 400px; gap: 16px; padding: 0 40px 12px; }
 .col { display: flex; flex-direction: column; min-height: 0; }
-.col-head { padding: 4px 2px 10px; flex: none; display: flex; align-items: center; gap: 8px; }
+* { scrollbar-width: thin; scrollbar-color: #B9B9B9 transparent; }
+.col-head { height: 38px; padding: 0 2px 8px; flex: none; display: flex; align-items: center; gap: 8px; }
+@media (max-height: 880px) {
+  header.top { padding: 16px 40px 8px; }
+  h1 { font-size: 30px; margin: 6px 0 0; }
+  .lead { display: none; }
+  .logo { height: 28px; }
+}
+@media (max-width: 1500px) { .layout { grid-template-columns: 290px minmax(420px, 1fr) 360px; padding: 0 24px 8px; } header.top, footer.foot { padding-left: 24px; padding-right: 24px; } }
 .col-head .btn { margin-left: auto; }
 .col-body { flex: 1; min-height: 0; overflow-y: auto; }
 .surface { background: var(--white); border: 1px solid var(--g7); border-radius: 12px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -131,7 +139,9 @@ footer.foot { flex: none; display: flex; justify-content: space-between; gap: 24
     </div>
   </section>
 
-  <section class="surface" aria-label="Chat">
+  <section class="col" aria-label="Chat">
+    <div class="col-head label">Conversation <button class="btn" id="new-chat" type="button">New conversation</button></div>
+    <div class="surface" style="flex:1">
     <div class="widget-host">
       <agent-widget
         client-session-identifier="true"
@@ -145,10 +155,11 @@ footer.foot { flex: none; display: flex; justify-content: space-between; gap: 24
       ></agent-widget>
     </div>
     <div class="mid-foot" id="mid-foot">Artemis project Kore Bank RM Wealth Copilot · staging deployment · web channel</div>
+    </div>
   </section>
 
   <section class="col" aria-label="Behind the conversation">
-    <div class="col-head label">Behind the conversation <button class="btn" id="show-all" type="button">Show details</button><button class="btn" id="clear-feed" type="button">Clear</button></div>
+    <div class="col-head label" style="white-space:nowrap">Behind the chat <button class="btn" id="show-all" type="button">Details</button><button class="btn" id="clear-feed" type="button">Clear</button></div>
     <div class="col-body"><div id="turns"></div><div class="empty" id="feed-empty">Each RM turn appears here: which specialist handled it, which bank data it used, and the outcome.</div></div>
     <div class="src-state" id="src-state">Events reported by the web channel. Data calls run on the platform and are not sent to the browser.</div>
   </section>
@@ -187,9 +198,9 @@ const clock = (d = new Date()) => d.toLocaleTimeString([], { hour: '2-digit', mi
 /* ------------------------------------------------------------------ Personas and sample conversations
    RM001 is a private RM record, so its work email is typed by the person and kept only in this browser. */
 const PERSONAS = {
-  RM001: { id: 'RM001', name: 'Gulf desk', sub: 'RM001 · 12 clients', email: '', needsEmail: true,
+  RM001: { id: 'RM001', name: 'Gulf desk', sub: '12 clients', email: '', needsEmail: true,
     A: 'Khalid Al Mansoori', B: 'Layla Haddad', qty: '1,000', onboard: 'Arjun Kapoor' },
-  RM002: { id: 'RM002', name: 'Asia desk', sub: 'RM002 · 3 clients', email: 'priya.menon@korebank.example', needsEmail: false,
+  RM002: { id: 'RM002', name: 'Asia desk', sub: '3 clients', email: 'priya.menon@korebank.example', needsEmail: false,
     A: 'Omar Farouk', B: 'Linda Park', qty: '500', onboard: null },
 };
 let persona = PERSONAS[localStorage.getItem('rm-persona')] || PERSONAS.RM002;
@@ -331,7 +342,7 @@ const plain = (s) => String(s ?? '').replace(/\|.*\|/s, ' [table] ').replace(/[#
 
 /* ------------------------------------------------------------------ The Artemis web SDK, in the browser */
 function widget() { return document.querySelector('agent-widget'); }
-let boundSdk = null, sdkDisposers = [], sessionId = null, lastSent = '', lastSaid = '', waitingSince = 0, waitText = '', resetting = false;
+let sendAt = 0, boundSdk = null, sdkDisposers = [], sessionId = null, lastSent = '', lastSaid = '', waitingSince = 0, waitText = '', resetting = false;
 const isPlaceholder = (s) => !String(s ?? '').replace(/[•.\s…]/g, '');
 function bindSdk() {
   const w = widget(); const sdk = w?.getSDK?.();
@@ -346,7 +357,7 @@ function bindSdk() {
     if (window.__rmDebug) (window.__rmLog ||= []).push({ role: m.role, id: m.id, text: clip(text, 120), meta: m.metadata });
     if (m.role === 'user') {
       if (seenUser.has(m.id)) return; seenUser.add(m.id);
-      waitingSince = Date.now(); waitText = ''; turnStart = Date.now();
+      waitingSince = Date.now(); waitText = ''; turnStart = (sendAt && Date.now() - sendAt < 180000) ? sendAt : Date.now();
       const t = turnsUI.start(isPlaceholder(text) ? lastSent : text);
       let tries = 0;
       const fill = () => {
@@ -390,7 +401,7 @@ function markSent() { document.querySelectorAll('.step').forEach((s) => { const 
 
 async function sendLine(text, sc) {
   if (persona.needsEmail && /work email is\s*\./.test(text)) { $('#src-state').textContent = 'Enter the RM001 work email on the left first.'; $('#emailrow input')?.focus(); return; }
-  activeScenario = sc; lastSent = text; waitingSince = Date.now(); waitText = '';
+  activeScenario = sc; lastSent = text; sendAt = Date.now(); waitingSince = Date.now(); waitText = '';
   const w = widget(); const root = w?.shadowRoot;
   const input = root && root.querySelector('.input-field'), send = root && root.querySelector('.send-btn');
   if (input && send) { input.value = text; input.dispatchEvent(new Event('input', { bubbles: true })); send.disabled = false; send.click(); return; }
@@ -448,6 +459,14 @@ const EMBED_CSS = `
   @keyframes seSk { to { background-position: -200% 0; } }
   .se-connect-sub { font-size: 12.5px; color: #8B8B8B; }
   table { border-collapse: collapse; } th { text-align: left; } th, td { padding: 4px 8px; border-bottom: 1px solid #E8E8E8; }
+  .rm-viz { margin: 10px 0 4px; font-family: 'Inter Tight', system-ui, sans-serif; }
+  .rm-tag { font-family: 'Source Code Pro', ui-monospace, monospace; font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: #8B8B8B; margin-bottom: 6px; }
+  .rm-card { background: #fff; border: 1px solid #E8E8E8; border-radius: 12px; padding: 10px 14px 6px; margin-bottom: 8px; }
+  .rm-title { font-family: 'Source Code Pro', ui-monospace, monospace; font-weight: 600; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: #454545; margin-bottom: 2px; }
+  .rm-bars { display: block; width: 100%; max-width: 540px; height: auto; }
+  .rm-lab { font-size: 12px; fill: #000; font-family: 'Inter Tight', system-ui, sans-serif; }
+  .rm-val { font-size: 12px; font-weight: 600; fill: #000; font-family: 'Inter Tight', system-ui, sans-serif; }
+  .rm-seg { font-size: 11px; font-weight: 600; font-family: 'Inter Tight', system-ui, sans-serif; }
   svg.rich-chart-svg[viewBox="0 0 200 200"] { display: block; width: 100%; max-width: 240px; height: auto; margin: 4px auto; }
 `;
 function embedWidget() {
@@ -457,8 +476,91 @@ function embedWidget() {
   w.addEventListener('chat-closed', () => { waitingSince = 0; if (resetting) return; feed.clear(); sentLines.clear(); markSent(); setTimeout(() => w.open?.(), 400); });
   return true;
 }
+/* ------------------------------------------------------------------ Charts inside answers
+   The copilot answers with a table. The page reads each table in the chat and draws the numbers as bars,
+   inside the same bubble. Brand rule: green only for a positive change, grey scale for the rest. */
+const NS = 'http://www.w3.org/2000/svg';
+function parseNum(cell) {
+  const s = String(cell ?? '').replace(/[−–]/g, '-').replace(/,/g, '').trim();
+  const m = s.match(/^[^\d-+]*([-+])?\s*(?:USD|\$)?\s*([-+])?\s*(\d+(?:\.\d+)?)\s*(%|k|m|bn)?\b/i);
+  if (!m) return null;
+  const covered = m[0].length / Math.max(s.length, 1); if (covered < 0.5) return null;
+  let v = parseFloat(m[3]); const sign = m[1] || m[2]; if (sign === '-') v = -v;
+  const u = (m[4] || '').toLowerCase(); if (u === 'k') v *= 1e3; else if (u === 'm') v *= 1e6; else if (u === 'bn') v *= 1e9;
+  return { v, pct: u === '%' };
+}
+const CHANGE_H = /change|move|return|p&l|pnl|gain|daily|ytd|1d/i;
+const PRIORITY_H = [/loss|impact|stress/i, CHANGE_H, /weight|%|share|alloc/i, /value|aum|usd|exposure|amount/i];
+function fmtShort(v, pct) { const a = Math.abs(v); const s = a >= 1e6 ? `${(a / 1e6).toFixed(2)}M` : a >= 1e4 ? `${(a / 1e3).toFixed(1)}k` : a >= 100 ? a.toFixed(0) : a.toFixed(a < 10 ? 2 : 1); return `${v < 0 ? '-' : ''}${s}${pct ? '%' : ''}`; }
+const SEG = ['#191919', '#454545', '#747474', '#B9B9B9', '#D1D1D1', '#E8E8E8'];
+function tableModel(table) {
+  const rows = [...table.querySelectorAll('tr')].map((tr) => [...tr.children].map((c) => c.textContent.trim()));
+  if (rows.length < 3) return null;
+  const head = rows[0], body = rows.slice(1).filter((r) => r.length === head.length && r[0]);
+  if (body.length < 2 || body.length > 14) return null;
+  const cols = [];
+  for (let c = 1; c < head.length; c++) {
+    if (/rank|^#$|^id$|client id/i.test(head[c])) continue;
+    const vals = body.map((r) => parseNum(r[c]));
+    if (vals.filter(Boolean).length >= Math.ceil(body.length * 0.7)) cols.push({ c, header: head[c], vals, raw: body.map((r) => r[c]) });
+  }
+  if (!cols.length) return null;
+  const score = (h) => { const i = PRIORITY_H.findIndex((re) => re.test(h)); return i < 0 ? 9 : i; };
+  cols.sort((a, b) => score(a.header) - score(b.header) || a.c - b.c);
+  return { head, labels: body.map((r) => r[0]), cols: cols.slice(0, 2) };
+}
+function svgEl(tag, attrs, text) { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; }
+function barChart(model, col) {
+  const vals = col.vals.map((x) => (x ? x.v : 0)); const pct = col.vals.some((x) => x?.pct);
+  const max = Math.max(...vals.map(Math.abs), 1e-9), mixed = vals.some((v) => v < 0) && vals.some((v) => v > 0), neg = vals.every((v) => v <= 0);
+  const W = 520, labW = 150, valW = 78, rowH = 26, top = 6, plot = W - labW - valW - 8;
+  const zero = labW + (mixed ? plot / 2 : neg ? plot : 0); const scale = (mixed ? plot / 2 : plot) / max;
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${top + rowH * vals.length + 4}`, class: 'rm-bars', role: 'img', 'aria-label': col.header });
+  vals.forEach((v, i) => {
+    const y = top + i * rowH, w = Math.max(Math.abs(v) * scale, 1.5), x = v < 0 ? zero - w : zero;
+    const up = v > 0 && CHANGE_H.test(col.header);
+    svg.append(svgEl('text', { x: 0, y: y + 16, class: 'rm-lab' }, model.labels[i].length > 22 ? `${model.labels[i].slice(0, 21)}…` : model.labels[i]));
+    svg.append(svgEl('rect', { x, y: y + 4, width: w, height: 14, rx: 3, fill: up ? '#5CC83A' : neg || v < 0 ? '#191919' : '#454545' }));
+    svg.append(svgEl('text', { x: W, y: y + 16, class: 'rm-val', 'text-anchor': 'end' }, `${col.vals[i] ? (v < 0 ? '↓ ' : up ? '↑ ' : '') : ''}${col.raw[i]}`));
+  });
+  if (mixed) svg.append(svgEl('line', { x1: zero, x2: zero, y1: top, y2: top + rowH * vals.length, stroke: '#B9B9B9', 'stroke-width': 1 }));
+  return svg;
+}
+function stackBar(model, col) {
+  const vals = col.vals.map((x) => Math.max(x?.v ?? 0, 0)); const tot = vals.reduce((a, b) => a + b, 0) || 1;
+  const W = 520, H = 52; const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H + 40}`, class: 'rm-bars', role: 'img', 'aria-label': col.header });
+  let x = 0; vals.forEach((v, i) => {
+    const w = (v / tot) * W; svg.append(svgEl('rect', { x, y: 4, width: Math.max(w - 1, 0), height: H, fill: SEG[i % SEG.length] }));
+    if (w > 46) svg.append(svgEl('text', { x: x + 6, y: 4 + H / 2 + 4, class: 'rm-seg', fill: i < 3 ? '#fff' : '#000' }, `${fmtShort(v, false)}${col.vals[i].pct ? '%' : ''}`));
+    x += w;
+  });
+  // direct labels below, two columns
+  vals.forEach((v, i) => { const col2 = i % 2, row = Math.floor(i / 2); svg.append(svgEl('rect', { x: col2 * 260, y: H + 14 + row * 18 - 8, width: 9, height: 9, fill: SEG[i % SEG.length], stroke: '#B9B9B9', 'stroke-width': 0.5 })); svg.append(svgEl('text', { x: col2 * 260 + 15, y: H + 14 + row * 18, class: 'rm-lab' }, model.labels[i].length > 30 ? `${model.labels[i].slice(0, 29)}…` : model.labels[i])); });
+  svg.setAttribute('viewBox', `0 0 ${W} ${H + 24 + Math.ceil(vals.length / 2) * 18}`);
+  return svg;
+}
+function buildViz(table) {
+  const model = tableModel(table); if (!model) return null;
+  const wrap = document.createElement('div'); wrap.className = 'rm-viz';
+  const tag = document.createElement('div'); tag.className = 'rm-tag'; tag.textContent = 'Chart from the table above'; wrap.append(tag);
+  for (const col of model.cols) {
+    const card = document.createElement('div'); card.className = 'rm-card';
+    const t = document.createElement('div'); t.className = 'rm-title'; t.textContent = col.header; card.append(t);
+    const sum = col.vals.reduce((a, x) => a + (x?.v ?? 0), 0); const comp = col.vals.every((x) => x && x.pct && x.v >= 0) && sum > 95 && sum < 105 && col.vals.length >= 3;
+    card.append(comp ? stackBar(model, col) : barChart(model, col)); wrap.append(card);
+  }
+  return wrap;
+}
+function enrichCharts(root) {
+  root.querySelectorAll('.message table:not([data-rm])').forEach((tb) => {
+    tb.setAttribute('data-rm', '1');
+    try { const v = buildViz(tb); if (v) tb.insertAdjacentElement('afterend', v); } catch (e) { /* leave the table as is */ }
+  });
+}
+
 function tickWidget() {
   const root = widget()?.shadowRoot; if (!root) return;
+  enrichCharts(root);
   const box = root.querySelector('.widget-container'), head = root.querySelector('.header');
   const hasMessage = Boolean(root.querySelector('.messages .message'));
   let cover = root.querySelector('.se-connect');
@@ -477,7 +579,8 @@ function tickWidget() {
 
 renderPersona(); renderScenarios();
 $('#clear-feed').addEventListener('click', () => feed.clear());
-$('#show-all').addEventListener('click', () => { showAll = !showAll; $('#show-all').textContent = showAll ? 'Hide details' : 'Show details'; document.querySelectorAll('.t-more').forEach((d) => { d.open = showAll; }); });
+$('#new-chat').addEventListener('click', () => newConversation());
+$('#show-all').addEventListener('click', () => { showAll = !showAll; $('#show-all').textContent = showAll ? 'Hide' : 'Details'; document.querySelectorAll('.t-more').forEach((d) => { d.open = showAll; }); });
 customElements.whenDefined('agent-widget').then(() => { const t = setInterval(() => { if (embedWidget()) clearInterval(t); }, 100); });
 setInterval(bindSdk, 500); setInterval(tickWidget, 250);
 </script>
