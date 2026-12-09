@@ -26,6 +26,10 @@ button { font: inherit; cursor: pointer; }
 header.top { padding: 28px 40px 18px; display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: start; flex: none; }
 .eyebrow { font-family: var(--mono); font-weight: 600; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--black); display: flex; align-items: center; gap: 8px; }
 .eyebrow i { width: 9px; height: 9px; background: var(--green); display: inline-block; }
+.eyebrow { flex-wrap: wrap; }
+.nav { display: inline-flex; gap: 6px; margin-left: 18px; }
+.nav a { font-family: var(--mono); font-weight: 600; font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--black); text-decoration: none; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--g5); background: var(--white); }
+.nav a.on { background: var(--black); color: var(--white); border-color: var(--black); }
 h1 { margin: 10px 0 6px; font-weight: 600; font-size: 40px; letter-spacing: -.025em; line-height: 1.05; }
 .lead { margin: 0; font-size: 17px; color: var(--g1); max-width: 78ch; }
 .logo { height: 34px; width: auto; display: block; background: transparent; }
@@ -190,7 +194,8 @@ footer.foot { flex: none; padding: 6px 40px 14px; display: flex; justify-content
 <body>
 <header class="top">
   <div>
-    <div class="eyebrow">[ 03 · Long-running journeys ] <i></i></div>
+    <div class="eyebrow">[ 03 · Long-running journeys ] <i></i>
+      <span class="nav"><a class="on" href="./">Long-running journeys</a><a href="chat.html">Copilot chat</a></span></div>
     <h1>Three RM journeys that stop for an approval</h1>
     <p class="lead">Each run waits for the relationship manager or compliance, sometimes for days. Start one, answer as the approver, and watch the diagram advance.</p>
   </div>
