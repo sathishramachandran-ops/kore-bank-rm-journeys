@@ -39,7 +39,7 @@ h1 { margin: 10px 0 6px; font-weight: 600; font-size: 40px; letter-spacing: -.02
   .lead { display: none; }
   .logo { height: 28px; }
 }
-@media (max-width: 1500px) { .layout { grid-template-columns: 290px minmax(420px, 1fr) 360px; padding: 0 24px 8px; } header.top, footer.foot { padding-left: 24px; padding-right: 24px; } }
+@media (max-width: 1500px) { .layout { grid-template-columns: 280px minmax(420px, 1fr) 330px; padding: 0 24px 8px; } header.top, footer.foot { padding-left: 24px; padding-right: 24px; } }
 .col-head .btn { margin-left: auto; }
 .col-body { flex: 1; min-height: 0; overflow-y: auto; }
 .surface { background: var(--white); border: 1px solid var(--g7); border-radius: 12px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
@@ -438,7 +438,7 @@ const EMBED_CSS = `
   .header { border-bottom: 1px solid #E8E8E8 !important; }
   .header-actions { display: none !important; }
   .typing-indicator, .status-indicator { display: none !important; }
-  .messages { padding-left: 24px !important; padding-right: 24px !important; }
+  .messages { padding-left: 14px !important; padding-right: 14px !important; }
   .message { max-width: 82% !important; line-height: 1.5 !important; }
   .message.user { border: 1px solid #191919 !important; }
   .message-timestamp { font-size: 10.5px !important; opacity: .7 !important; }
@@ -458,7 +458,11 @@ const EMBED_CSS = `
   .se-ghost i.me { margin-left: auto; border-radius: 16px 16px 6px 16px; }
   @keyframes seSk { to { background-position: -200% 0; } }
   .se-connect-sub { font-size: 12.5px; color: #8B8B8B; }
-  table { border-collapse: collapse; } th { text-align: left; } th, td { padding: 4px 8px; border-bottom: 1px solid #E8E8E8; }
+  .message:has(table) { max-width: 98% !important; }
+  table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; margin: 6px 0; font-size: 12.5px; }
+  th { text-align: left; white-space: normal; font-weight: 600; border-bottom: 2px solid #191919; }
+  th, td { padding: 6px 10px 6px 0; border-bottom: 1px solid #E8E8E8; vertical-align: top; word-break: normal !important; overflow-wrap: normal !important; hyphens: none !important; }
+  td:first-child, th:first-child { padding-left: 2px; }
   .rm-viz { margin: 10px 0 4px; font-family: 'Inter Tight', system-ui, sans-serif; }
   .rm-tag { font-family: 'Source Code Pro', ui-monospace, monospace; font-size: 10px; letter-spacing: .05em; text-transform: uppercase; color: #8B8B8B; margin-bottom: 6px; }
   .rm-card { background: #fff; border: 1px solid #E8E8E8; border-radius: 12px; padding: 10px 14px 6px; margin-bottom: 8px; }
@@ -551,9 +555,25 @@ function buildViz(table) {
   }
   return wrap;
 }
+/* Column widths follow the content: short cells stay on one line, long text gets room to wrap between words. */
+function fitColumns(table) {
+  const rows = [...table.querySelectorAll('tr')]; if (!rows.length) return;
+  const n = Math.max(...rows.map((r) => r.children.length));
+  rows[0].querySelectorAll('th').forEach((h) => { h.textContent = h.textContent.replace(/ %/g, '\u00a0%'); });
+  for (let c = 0; c < n; c++) {
+    const cells = rows.map((r) => r.children[c]).filter(Boolean);
+    const longest = Math.max(...cells.map((x) => x.textContent.trim().length));
+    const longestWord = Math.max(...cells.map((x) => Math.max(...x.textContent.trim().split(/\s+/).map((w) => w.length))));
+    cells.forEach((x) => {
+      if (longest <= 16) x.style.whiteSpace = 'nowrap';
+      else { x.style.minWidth = `${Math.min(Math.max(longestWord * 7 + 4, 90), 190)}px`; x.style.whiteSpace = 'normal'; }
+    });
+  }
+}
 function enrichCharts(root) {
   root.querySelectorAll('.message table:not([data-rm])').forEach((tb) => {
     tb.setAttribute('data-rm', '1');
+    try { fitColumns(tb); } catch (e) { /* keep default widths */ }
     try { const v = buildViz(tb); if (v) tb.insertAdjacentElement('afterend', v); } catch (e) { /* leave the table as is */ }
   });
 }
