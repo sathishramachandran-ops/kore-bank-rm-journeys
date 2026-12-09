@@ -149,6 +149,40 @@ dl.answer dt { color: var(--g3); } dl.answer dd { margin: 0; }
 .log time { font-family: var(--mono); font-size: 11px; color: var(--g3); }
 .log b { font-family: var(--mono); font-weight: 600; font-size: 11.5px; color: var(--black); }
 
+.ai-line { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 10px; border-left: 3px solid var(--green); background: var(--oat); font-size: 13px; }
+.ai-tag { font-family: var(--mono); font-weight: 600; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; background: var(--green); color: var(--black); padding: 2px 8px; border-radius: 999px; }
+.ai-conf { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--g3); text-transform: uppercase; letter-spacing: .04em; }
+.backdrop { position: fixed; inset: 0; background: rgba(25,25,25,.35); z-index: 20; }
+.drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(780px, 94vw); background: var(--white); border-left: 1px solid var(--g6); z-index: 21; display: flex; flex-direction: column; }
+.drawer[hidden], .backdrop[hidden] { display: none; }
+.d-head { display: grid; grid-template-columns: 1fr auto; gap: 16px; padding: 22px 28px 14px; border-bottom: 1px solid var(--g7); flex: none; align-items: start; }
+.d-head h2 { margin: 2px 0 6px; font-size: 24px; font-weight: 600; letter-spacing: -.015em; }
+.d-msg { margin: 0; font-size: 14px; color: var(--g1); max-width: 62ch; }
+.d-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 28px 8px; }
+.d-decide { border-top: 2px solid var(--black); margin-top: 20px; padding: 4px 0 28px; }
+.d-decide .lbl { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--g3); margin-bottom: 6px; }
+.ai-box { border: 1px solid var(--g6); border-top: 3px solid var(--green); border-radius: 10px; padding: 16px 18px; margin: 14px 0 6px; background: var(--white); }
+.ai-box.none { border-top-color: var(--g6); color: var(--g2); font-size: 13.5px; }
+.ai-top { display: flex; align-items: center; margin-bottom: 8px; }
+.ai-dec { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin-bottom: 2px; }
+.ai-head { margin: 0 0 12px; font-size: 14.5px; color: var(--g1); }
+.ai-box .label { margin: 10px 0 4px; }
+.ai-box ul { margin: 0 0 4px; padding-left: 18px; font-size: 13.5px; color: var(--g1); }
+.ai-box li { margin-bottom: 4px; }
+.ai-note { margin: 10px 0 0; font-family: var(--mono); font-size: 10.5px; letter-spacing: .03em; text-transform: uppercase; color: var(--g4); }
+dl.facts { margin: 0; display: grid; grid-template-columns: 170px 1fr; font-size: 13.5px; }
+dl.facts dt, dl.facts dd { margin: 0; padding: 7px 0; border-top: 1px solid var(--g7); }
+dl.facts dt { color: var(--g3); font-family: var(--mono); font-size: 11.5px; letter-spacing: .03em; text-transform: uppercase; padding-top: 9px; }
+.d-body table.checks td { font-size: 13px; }
+.log.wide li { grid-template-columns: 84px 1fr; font-size: 13px; }
+.seg { margin-right: 6px; }
+.seg.on { background: var(--black); color: var(--white); border-color: var(--black); }
+.override { margin: 0 0 10px; padding: 8px 10px; border-left: 3px solid var(--black); background: var(--g7); font-size: 13px; font-weight: 600; }
+.hint { font-size: 12px; color: var(--g3); margin-top: 4px; }
+.d-decide .choices { margin-bottom: 12px; }
+.d-decide .field .btn { margin-top: 8px; }
+.d-decide > .btn { margin-top: 4px; }
+
 footer.foot { flex: none; padding: 6px 40px 14px; display: flex; justify-content: space-between; gap: 20px; font-family: var(--mono); font-weight: 500; font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--g4); }
 @media (max-width: 1250px) { body { height: auto; } .layout { grid-template-columns: 1fr; } .graph-area { max-height: 720px; } header.top { padding: 20px; } .layout, footer.foot { padding-left: 20px; padding-right: 20px; } }
 </style>
@@ -190,6 +224,9 @@ footer.foot { flex: none; padding: 6px 40px 14px; display: flex; justify-content
   <span>Simulated run on data captured from the Kore Bank RM Wealth Copilot tools. Sample data only.</span>
   <span>© 2026 KORE.AI · ALL RIGHTS RESERVED</span>
 </footer>
+
+<div id="backdrop" class="backdrop" hidden></div>
+<aside id="drawer" class="drawer" hidden aria-label="Review and decide"></aside>
 
 <script>
 const $ = (s, r = document) => r.querySelector(s);
@@ -328,9 +365,9 @@ const LOGIC = {
     gate: (r) => ({ branch: r.v.pt.overall === 'fail' ? 'failed' : 'else' }),
     log_block: () => ({ log: ['kb_log_activity', 'trade_blocked'] }),
     rm: (r) => ({ task: { role: 'rm', subject: `Review trade for ${r.v.pt.client}`, message: `${r.v.pt.side} ${money(r.v.pt.quantity)} ${r.v.pt.symbol}, about USD ${money(r.v.pt.est_value_usd)}. Pre-trade result: ${r.v.pt.overall}. Rationale: Add AI exposure within the Aggressive mandate.`, checks: r.v.pt.checks,
-      outcomes: [['Approve', 'Approve trade'], ['Reject', 'Reject', true]], fields: [{ name: 'rm_note', type: 'textarea', label: 'Note for the file' }] } }),
+      outcomes: [['Approve', 'Approve trade'], ['Reject', 'Reject', true]], fields: [] } }),
     size: (r) => ({ branch: r.v.pt.overall === 'warn' ? 'warned' : r.v.pt.est_value_usd > 250000 ? 'large' : 'else' }),
-    comp: (r) => ({ task: { role: 'comp', subject: `Compliance review: ${r.v.pt.symbol} for ${r.v.pt.client}`, message: `Trade needs sign-off. Result ${r.v.pt.overall}, value USD ${money(r.v.pt.est_value_usd)}. RM note: ${r.answers.rm?.values?.rm_note || 'none'}.`, checks: r.v.pt.checks.filter((c) => c.result !== 'pass'),
+    comp: (r) => ({ task: { role: 'comp', subject: `Compliance review: ${r.v.pt.symbol} for ${r.v.pt.client}`, message: `Trade needs sign-off. Result ${r.v.pt.overall}, value USD ${money(r.v.pt.est_value_usd)}. RM comment: "${r.answers.rm?.comment || 'none'}"`, checks: r.v.pt.checks.filter((c) => c.result !== 'pass'),
       outcomes: [['Approve', 'Approve'], ['Reject', 'Reject', true]], fields: [] } }),
     draft: () => ({ log: ['kb_draft_trade', 'draft saved, not executed'] }),
     log_ok: () => ({ log: ['kb_log_activity', 'trade_draft_approved'] }),
@@ -343,7 +380,7 @@ const LOGIC = {
     start: () => ({}),
     load: (r) => { r.v.cs = CAPTURE.onboarding; r.checklist = CAPTURE.onboarding.checklist.map((x) => [...x]); return { log: ['kb_onboarding_status', `${r.v.cs.case_id}, stage ${r.v.cs.stage}`] }; },
     docs1: (r) => ({ task: { role: 'rm', subject: `Collect onboarding documents: ${r.v.cs.client_name}`, message: `Case ${r.v.cs.case_id} is at stage ${r.v.cs.stage}. Confirm proof of address and source of wealth have arrived, or chase the client. With no answer in 2 days the run chases on its own.`,
-      outcomes: [['Received', 'Documents received'], ['Chase', 'Chase client']], fields: [{ name: 'rm_note', type: 'textarea', label: 'Note' }] } }),
+      outcomes: [['Received', 'Documents received'], ['Chase', 'Chase client']], fields: [] } }),
     chase: (r) => ({ log: ['kb_log_activity', `client chased on ${r.v.cs.case_id}`] }),
     wait: () => ({ timer: { label: 'Waiting 1 day for the client to send documents.' } }),
     docs2: (r) => ({ task: { role: 'rm', subject: `Recheck documents: ${r.v.cs.client_name}`, message: `Second check on ${r.v.cs.case_id}. Mark received, or escalate.`, outcomes: [['Received', 'Documents received'], ['Escalate', 'Escalate', true]], fields: [] } }),
@@ -377,7 +414,7 @@ const LOGIC = {
     },
     review: () => ({ task: { role: 'rm', subject: 'Review the saved drafts', message: 'Drafts are saved for each approved client. Nothing is sent. Send them yourself, or hold.', outcomes: [['Sent', 'I sent them'], ['Hold', 'Hold', true]], fields: [] } }),
     wait: () => ({ timer: { label: 'Waiting 1 day for client replies.' } }),
-    follow: () => ({ task: { role: 'rm', subject: 'Log client responses', message: 'A day has passed since outreach. Record whether clients replied.', outcomes: [['Responded', 'Clients responded'], ['No_response', 'No response yet']], fields: [{ name: 'rm_note', type: 'textarea', label: 'Note' }] } }),
+    follow: () => ({ task: { role: 'rm', subject: 'Log client responses', message: 'A day has passed since outreach. Record whether clients replied.', outcomes: [['Responded', 'Clients responded'], ['No_response', 'No response yet']], fields: [] } }),
     log: () => ({ log: ['kb_log_activity', 'outreach_closed'] }),
     end_done: () => ({ outcome: 'Outreach done. Drafts saved and replies logged.' }),
     end_none: () => ({ outcome: 'No high-impact client. No outreach needed.' }),
@@ -433,11 +470,11 @@ function finish(run, outcome) {
   WF[run.w].nodes.forEach((n) => { if (!run.steps[n.id]) run.steps[n.id] = { status: 'skipped' }; });
   renderAll();
 }
-function answer(run, taskId, outcomeId, outcomeLabel, values, comment) {
+function answer(run, taskId, outcomeId, outcomeLabel, values, comment, meta) {
   const t = run.tasks.find((x) => x.id === taskId); if (!t) return;
   run.tasks = run.tasks.filter((x) => x.id !== taskId);
   run.answers[taskId] = { decision: outcomeId, values, comment };
-  run.answered.push({ role: t.role, subject: t.subject, choice: outcomeLabel, values, comment, at: new Date() });
+  run.answered.push({ id: taskId, role: t.role, subject: t.subject, choice: outcomeLabel, values, comment, meta, at: new Date() });
   run.steps[taskId] = { status: 'completed', branch: outcomeId };
   const e = outEdges(run.w, taskId).find((x) => x[2] === outcomeId);
   if (!e) { finish(run, 'Finished.'); return; }
@@ -573,7 +610,7 @@ function renderSide() {
       const c = el('div', 'task done'); const who = el('div', 'who'); who.append(el('span', `tg ${a.role === 'rm' ? 'rm' : 'comp'}`, ROLE[a.role]), el('span', 'stamp', clock(a.at)));
       c.append(who, el('h3', null, a.subject)); const dl = el('dl', 'answer'); dl.append(el('dt', null, 'Decision'), el('dd', null, a.choice));
       for (const [k, v] of Object.entries(a.values || {})) if (v) dl.append(el('dt', null, k.replace(/_/g, ' ')), el('dd', null, v));
-      if (a.comment) dl.append(el('dt', null, 'Comment'), el('dd', null, a.comment)); c.append(dl); root.append(c);
+      if (a.comment) dl.append(el('dt', null, 'Comment'), el('dd', null, a.comment)); if (a.meta) dl.append(el('dt', null, 'AI said'), el('dd', null, `${a.meta.ai} · ${a.meta.override ? 'overridden by the approver' : 'followed'}`)); c.append(dl); root.append(c);
     }
   }
   // Checklist
@@ -587,38 +624,220 @@ function renderSide() {
     const ul = el('ul', 'log'); for (const l of [...run.log].reverse()) { const li = el('li'); const d = el('div'); const b = el('b', null, l.tool); d.append(b, document.createTextNode(` · ${l.detail}`)); li.append(el('time', null, clock(l.at)), d); ul.append(li); } root.append(ul);
   }
 }
+/* ---------- Decision packs: what the approver sees before deciding.
+   Facts come from the tool data captured for this demo. The AI recommendation is simulated: rules written over those facts. */
+const FIND = {
+  C001: { name: 'Khalid Al Mansoori', segment: 'UHNW', country: 'UAE', risk: 'Aggressive', aum: 21675600, kyc: 'verified', sentiment: 'negative', days: 19, complaint: true },
+  C011: { name: 'Arjun Kapoor', segment: 'HNW', country: 'India', risk: null, aum: 0, kyc: 'pending', sentiment: 'positive', days: 3, complaint: false },
+};
+const lastAnswer = (run, id) => run.answered.find((a) => a.id === id);
+const said = (a) => (a ? `${a.choice}${a.comment ? `: ${a.comment}` : ''}` : 'Not recorded');
+const checklistTable = (run) => ({ title: 'Case checklist now', head: ['Item', 'Status'], rows: (run.checklist || []).map(([i, s]) => [i, s]) });
+const draftBody = (c, ev) => `Dear ${c.name}, ${ev.title}. Your portfolio is affected through ${c.affected_holdings}. I would like to talk through options with you today.`;
+const AI = (decision, label, confidence, headline, reasons, watch, comment, fieldDefaults) => ({ decision, label, confidence, headline, reasons, watch, comment, fieldDefaults });
+
+const PACKS = {
+  trade: {
+    rm: () => ({
+      facts: [['Client', 'Khalid Al Mansoori · C001'], ['Segment', 'UHNW · UAE'], ['Risk profile', 'Aggressive, dated 2024-10-09 (stale)'], ['AUM', 'USD 21,675,600'], ['KYC', 'Verified, expires 2027-09-09'],
+        ['Relationship', 'Negative sentiment, open complaint, last contact 19 days ago'], ['Order', 'BUY 1,000 NVDA at USD 148.50 = USD 148,500 (0.7% of AUM)'], ['Book today', 'Energy 73.5%, XOM 20.8%: two limit breaches'], ['Oil -20% stress', 'Loss of USD 2,388,540 (11.0%)']],
+      tables: [],
+      ai: AI('Approve', 'Approve trade', 'Medium', 'Approve, then compliance confirms. One warning to fix before the order goes out.',
+        ['All hard checks pass: restricted list, KYC, suitability (rating 4 against a maximum of 5) and cash at 4 times the order.', 'The position would be 8.9% of the book, under the 20% warning line.', 'The book is 73.5% energy. A non-energy name lowers that concentration.'],
+        ['The risk profile is dated 2024-10-09. Refresh it before execution.', 'Open complaint and negative sentiment. Explain the rationale to the client in writing.'],
+        'Approved. Adds a non-energy name to a 73.5% energy book and passes all hard checks. Risk profile is stale (2024-10-09): refresh before execution. Compliance to confirm.'),
+    }),
+    comp: (run) => ({
+      facts: [['RM decision', said(lastAnswer(run, 'rm'))], ['Open warning', 'Risk profile current: dated 2024-10-09'], ['Order value', 'USD 148,500'], ['Hard checks', '5 of 6 pass, 1 warning, 0 fail'], ['Client', 'Khalid Al Mansoori · UHNW · Aggressive · open complaint']],
+      tables: [],
+      ai: AI('Approve', 'Approve', 'Medium', 'Approve with a condition: refresh the risk profile before execution.',
+        ['The only warning is the age of the risk profile. No limit is breached.', 'The RM approved and gave a reason tied to the client\'s concentrated energy book.', 'Concentration after the trade is 8.9%, well under the 20% line.'],
+        ['Make the profile refresh a condition of the order, not a follow-up.', 'The client has an open complaint. Keep the file note clear.'],
+        'Approved on condition: client risk profile refreshed and re-signed before the order is released. All other checks pass.'),
+    }),
+  },
+  onboarding: {
+    docs1: (run) => ({
+      facts: [['Case', 'ONB-2001 · individual'], ['Client', 'Arjun Kapoor · HNW · India'], ['Stage', 'Documents, opened 2026-12-06 (3 days ago)'], ['Items received', '1 of 9 (Government ID)'], ['Blocking', 'Proof of address, source of wealth declaration'], ['Client file', 'KYC pending, no risk profile, positive sentiment, last contact 3 days ago']],
+      tables: [checklistTable(run)],
+      ai: AI('Chase', 'Chase client', 'Medium', 'Chase the client. Neither blocking document is in.',
+        ['Proof of address and source of wealth show as pending in the case.', 'Both documents block the KYC and AML review.', 'The client is responsive: last contact 3 days ago, positive sentiment.'],
+        ['If you already hold both documents, choose Received so the case updates.'],
+        'Proof of address and source of wealth are still open. Chasing the client today. Will recheck after one day.'),
+    }),
+    docs2: (run) => ({
+      facts: [['Case', 'ONB-2001 · Arjun Kapoor'], ['Earlier step', 'Client chased, then a 1-day wait'], ['RM note at first check', said(lastAnswer(run, 'docs1'))], ['Items received', `${(run.checklist || []).filter((x) => x[1] !== 'pending').length} of 9`]],
+      tables: [checklistTable(run)],
+      ai: AI('Escalate', 'Escalate', 'Medium', 'Escalate if you still hold no documents.',
+        ['A chase and a one-day wait have passed and the case still shows both documents as pending.', 'Compliance cannot start screening without them.'],
+        ['Choose Received only when both documents are in hand.'],
+        'Chased and waited one day. Proof of address and source of wealth are still missing. Escalating.'),
+    }),
+    kyc: (run) => ({
+      facts: [['Case', 'ONB-2001 · Arjun Kapoor'], ['Profile', 'Individual · HNW · India · AUM USD 0 (new client)'], ['Client file', 'KYC pending, no risk profile'], ['RM confirmed', said(lastAnswer(run, 'docs1')) + (lastAnswer(run, 'docs2') ? ` / ${said(lastAnswer(run, 'docs2'))}` : '')], ['Received', 'Government ID, proof of address, source of wealth declaration']],
+      tables: [checklistTable(run)],
+      ai: AI('Approve', 'Screening clear', 'Low', 'Approve only if your screening system shows no hits. No screening result is in this workflow.',
+        ['Identity, address and source of wealth documents are in.', 'The client file shows no complaint or flag.'],
+        ['No sanctions or PEP result is available here. Confirm it in the screening system first.', 'AUM is zero, so the source of wealth declaration carries the weight.'],
+        'Screening clear: no sanctions or PEP hits in the screening system. Identity, address and source of wealth documents reviewed.'),
+    }),
+    suit: (run) => ({
+      facts: [['Case', 'ONB-2001 · Arjun Kapoor'], ['Compliance decision', said(lastAnswer(run, 'kyc'))], ['KYC and CIP', 'Marked complete'], ['Risk profile on file', 'None']],
+      tables: [checklistTable(run)],
+      ai: AI('Signed', 'Questionnaire signed', 'Low', 'Record the profile from the signed answers. Do not default it.',
+        ['KYC and CIP are complete, so the questionnaire is the next gate.', 'No risk profile is on file, so this questionnaire sets it.'],
+        ['Choose the profile from what the client signed.', 'No investment proposal before it is signed.'],
+        'Questionnaire walked through with the client and signed. Risk profile set from the signed answers.'),
+    }),
+    act: (run) => {
+      const open = (run.checklist || []).filter((x) => x[1] === 'pending').map((x) => x[0]);
+      return {
+        facts: [['Case', 'ONB-2001 · Arjun Kapoor'], ['Compliance KYC and AML', said(lastAnswer(run, 'kyc'))], ['RM suitability', `${said(lastAnswer(run, 'suit'))}${lastAnswer(run, 'suit')?.values?.risk_profile ? ` · profile ${lastAnswer(run, 'suit').values.risk_profile}` : ''}`],
+          ['Items done', `${(run.checklist || []).filter((x) => x[1] !== 'pending').length} of 9`], ['Still open', open.join(', ') || 'None']],
+        tables: [checklistTable(run)],
+        ai: AI('Approve', 'Approve activation', 'Medium', 'Approve, and activate only after the account agreement and funding instructions arrive.',
+          ['KYC, AML and CIP are complete.', 'Suitability is signed and a risk profile is recorded.'],
+          [`Still open: ${open.join(' and ') || 'nothing'}. Do not open the account before both are in.`],
+          'Approved for activation. KYC, AML, CIP and suitability are complete. Activate only after the account agreement is e-signed and funding instructions are received.'),
+      };
+    },
+  },
+  outreach: {
+    list: (run) => {
+      const ev = run.v.ev;
+      return {
+        facts: [['Event', ev.title], ['Severity', 'High'], ['Source', ev.source], ['High impact', 'Khalid Al Mansoori (71): day loss USD 571,659, 73.5% of book affected. Layla Haddad (69): day loss USD 476,467, 88.3% affected.'],
+          ['Relationship flags', 'Khalid: negative sentiment, open complaint, stale risk profile']],
+        tables: [{ title: 'All clients scored', head: ['Client', 'Priority', 'Score', 'Impact', 'Affected holdings'], rows: ev.ranked.map((c) => [c.name, c.priority, c.impact_score, `${c.portfolio_impact_pct}%`, c.affected_holdings]) }],
+        ai: AI('Approve', 'Approve list', 'High', 'Approve the two high-impact clients. Use a phone script, not a message.',
+          ['Two clients score High (71 and 69), each down more than 2.6% on the day.', 'The other two score 17 and 10 and lose under 0.5%. They do not need outreach today.', 'Khalid has an open complaint and negative sentiment, so a call suits better than a written message.'],
+          ['Give no investment advice in the outreach. Listen and offer a review meeting.', 'Check the status of Khalid\'s complaint before the call.'],
+          'Approved. Two High-impact clients, each down more than 2.6% today. Phone script for both. Check Khalid\'s open complaint before calling.', { channel: 'phone_script' }),
+      };
+    },
+    review: (run) => {
+      const ev = run.v.ev; const ch = run.answers.list?.values?.channel || 'email';
+      return {
+        facts: [['Event', ev.title], ['Channel', ch], ['Drafts saved', `${run.v.high.length} (one per approved client)`], ['Sent by the workflow', 'Nothing. The RM sends each draft.']],
+        tables: [{ title: 'Saved drafts', head: ['Client', 'Draft'], rows: run.v.high.map((c) => [`${c.name} (${c.client_id})`, draftBody(c, ev)]) }],
+        ai: AI('Sent', 'I sent them', 'Medium', 'Send after you read each draft once more.',
+          ['Each draft names the event and the client\'s own affected holdings.', 'Each offers a conversation and gives no trade advice.'],
+          ['The drafts carry no figures. Add the day move if the client asks.', 'Read Khalid\'s draft with the open complaint in mind.'],
+          'Reviewed both drafts. Sending today and offering a call.'),
+      };
+    },
+    follow: (run) => ({
+      facts: [['Event', run.v.ev.title], ['Clients contacted', run.v.high.map((c) => c.name).join(', ')], ['Time since outreach', '1 day']],
+      tables: [],
+      ai: null,
+    }),
+  },
+};
+function packFor(run, t) { const f = PACKS[run.w]?.[t.id]; return f ? f(run, t) : { facts: [], tables: [], ai: null }; }
+function timeline(run) {
+  const rows = run.log.map((l) => ({ at: l.at, who: 'System', text: `${l.tool}: ${l.detail}` }));
+  for (const a of run.answered) rows.push({ at: a.at, who: a.role === 'rm' ? 'RM' : 'Compliance', text: `${a.subject}: ${a.choice}${a.comment ? ` (${a.comment})` : ''}` });
+  return rows.sort((x, y) => x.at - y.at);
+}
+
+/* ---------- Inbox card: short, with the AI suggestion and a button to open the full review */
 function taskCard(run, t) {
-  const c = el('div', 'task'); const who = el('div', 'who'); who.append(el('span', `tg ${t.role === 'rm' ? 'rm' : 'comp'}`, ROLE[t.role]), el('span', 'stamp', 'Inbox'));
+  const pack = packFor(run, t);
+  const c = el('div', 'task'); const who = el('div', 'who'); who.append(el('span', `tg ${t.role === 'rm' ? 'rm' : 'comp'}`, ROLE[t.role]), el('span', 'stamp', `Waiting since ${clock(t.openedAt)}`));
   c.append(who, el('h3', null, t.subject), el('p', null, t.message));
-  if (t.checks && t.checks.length) {
-    const tb = el('table', 'checks'); tb.innerHTML = '<thead><tr><th>Check</th><th>Result</th></tr></thead>';
-    const tbd = el('tbody'); for (const k of t.checks) { const tr = el('tr'); const a = el('td'); a.append(el('div', null, k.check)); a.append(Object.assign(el('div', null, k.detail), { style: 'color:#747474;font-size:11.5px' })); tr.append(a, el('td', 'r', k.result)); tbd.append(tr); }
-    tb.append(tbd); c.append(tb);
+  if (pack.ai) {
+    const a = el('div', 'ai-line'); a.append(el('span', 'ai-tag', 'AI suggests'), el('b', null, pack.ai.label), el('span', 'ai-conf', `${pack.ai.confidence} confidence`)); c.append(a);
   }
+  const b = el('button', 'btn small', 'Review and decide →'); b.type = 'button'; b.addEventListener('click', () => openDrawer(run, t)); c.append(b);
+  return c;
+}
+
+/* ---------- Review drawer: everything the approver needs, then a decision with a required comment */
+let drawerTask = null; let drawerPick = null;
+function openDrawer(run, t) { drawerTask = { w: run.w, id: t.id }; drawerPick = null; renderDrawer(); }
+function closeDrawer() { drawerTask = null; renderDrawer(); }
+function syncDrawer() {
+  if (!drawerTask) return;
+  const run = runs[drawerTask.w];
+  if (!run || selected !== drawerTask.w || !run.tasks.find((x) => x.id === drawerTask.id)) { drawerTask = null; renderDrawer(); }
+}
+function dTable(tb) {
+  const wrap = el('div'); wrap.append(el('div', 'section', tb.title));
+  const t = el('table', 'checks'); const h = el('tr'); tb.head.forEach((x) => h.append(el('th', null, x))); const th = el('thead'); th.append(h); t.append(th);
+  const body = el('tbody'); for (const r of tb.rows) { const tr = el('tr'); r.forEach((v, i) => tr.append(el('td', i === 1 && tb.head[1] === 'Status' ? 'r' : '', String(v)))); body.append(tr); }
+  t.append(body); wrap.append(t); return wrap;
+}
+function renderDrawer() {
+  const d = $('#drawer'); const bd = $('#backdrop');
+  if (!drawerTask) { d.hidden = true; bd.hidden = true; d.innerHTML = ''; return; }
+  const run = runs[drawerTask.w]; const t = run.tasks.find((x) => x.id === drawerTask.id); if (!t) { drawerTask = null; d.hidden = true; bd.hidden = true; return; }
+  const pack = packFor(run, t); d.hidden = false; bd.hidden = false; d.innerHTML = '';
+  const head = el('div', 'd-head'); const x = el('button', 'btn ghost small', 'Close'); x.type = 'button'; x.addEventListener('click', closeDrawer);
+  const hw = el('div', 'who'); hw.append(el('span', `tg ${t.role === 'rm' ? 'rm' : 'comp'}`, ROLE[t.role]), el('span', 'stamp', `Waiting since ${clock(t.openedAt)}`));
+  const ht = el('div'); ht.append(hw, el('h2', null, t.subject), el('p', 'd-msg', t.message)); head.append(ht, x); d.append(head);
+  const body = el('div', 'd-body'); d.append(body);
+
+  if (pack.ai) {
+    const a = el('div', 'ai-box'); const top = el('div', 'ai-top'); top.append(el('span', 'ai-tag', 'AI recommendation'), el('span', 'ai-conf', `${pack.ai.confidence} confidence`));
+    a.append(top, el('div', 'ai-dec', pack.ai.label), el('p', 'ai-head', pack.ai.headline));
+    a.append(el('div', 'label', 'Why'));
+    const ul = el('ul'); pack.ai.reasons.forEach((r) => ul.append(el('li', null, r))); a.append(ul);
+    a.append(el('div', 'label', 'Watch out for'));
+    const ul2 = el('ul'); pack.ai.watch.forEach((r) => ul2.append(el('li', null, r))); a.append(ul2);
+    a.append(el('p', 'ai-note', 'Simulated decision support: rules over the captured data. The approver decides.'));
+    body.append(a);
+  } else {
+    body.append(el('div', 'ai-box none', 'No AI recommendation for this step. The answer depends on what the clients said.'));
+  }
+  if (pack.facts.length) {
+    body.append(el('div', 'section', 'Key facts'));
+    const dl = el('dl', 'facts'); for (const [k, v] of pack.facts) dl.append(el('dt', null, k), el('dd', null, v)); body.append(dl);
+  }
+  if (t.checks && t.checks.length) body.append(dTable({ title: 'Pre-trade checks', head: ['Check', 'Result'], rows: t.checks.map((k) => [`${k.check}: ${k.detail}`, k.result]) }));
+  for (const tb of pack.tables) body.append(dTable(tb));
+  const tl = timeline(run);
+  if (tl.length) {
+    body.append(el('div', 'section', 'What happened so far'));
+    const ul = el('ul', 'log wide'); for (const r of tl) { const li = el('li'); li.append(el('time', null, clock(r.at)), Object.assign(el('div'), { innerHTML: '' })); const dv = li.lastChild; dv.append(el('b', null, r.who), document.createTextNode(` · ${r.text}`)); ul.append(li); } body.append(ul);
+  }
+
+  // Decision
+  const dec = el('div', 'd-decide'); dec.append(el('div', 'section', 'Your decision'));
   const inputs = {};
   for (const f of t.fields || []) {
     const wrap = el('div', 'field'); wrap.append(el('label', null, f.label)); let i;
-    if (f.type === 'select') { i = el('select'); (f.options || []).forEach((o) => { const op = el('option', null, o); op.value = o; i.append(op); }); } else { i = el('textarea'); }
-    inputs[f.name] = i; wrap.append(i); c.append(wrap);
+    if (f.type === 'select') { i = el('select'); (f.options || []).forEach((o) => { const op = el('option', null, o); op.value = o; i.append(op); }); const dflt = pack.ai?.fieldDefaults?.[f.name]; if (dflt) i.value = dflt; } else { i = el('textarea'); }
+    inputs[f.name] = i; wrap.append(i); if (pack.ai?.fieldDefaults?.[f.name]) wrap.append(el('div', 'hint', `Set to the AI suggestion: ${pack.ai.fieldDefaults[f.name]}. Change it if you prefer.`)); dec.append(wrap);
   }
-  const needsComment = t.outcomes.some((o) => o[2]);
-  let cm = null;
-  if (needsComment) { const wrap = el('div', 'field'); wrap.append(el('label', null, 'Comment (required to reject or decline)')); cm = el('textarea'); wrap.append(cm); c.append(wrap); }
-  const choices = el('div', 'choices'); const err = el('div', 'err'); err.style.display = 'none';
-  t.outcomes.forEach(([id, label, req], idx) => {
-    const b = el('button', idx === 0 ? 'btn small' : 'btn ghost small', label); b.type = 'button';
-    b.addEventListener('click', () => {
-      if (req && !cm.value.trim()) { err.textContent = 'Add a comment first.'; err.style.display = 'block'; return; }
-      const values = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.value]));
-      choices.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-      answer(run, t.id, id, label, values, cm ? cm.value.trim() : '');
-    });
-    choices.append(b);
+  const seg = el('div', 'choices'); const warn = el('div', 'override'); warn.style.display = 'none';
+  const wrap = el('div', 'field'); wrap.append(el('label', null, 'Comment (required for every decision)'));
+  const cm = el('textarea'); cm.placeholder = 'Say what you checked and why you decided this way.'; cm.style.minHeight = '84px'; wrap.append(cm);
+  const useAi = pack.ai ? el('button', 'btn ghost small', 'Use the AI comment') : null; if (useAi) { useAi.type = 'button'; useAi.addEventListener('click', () => { cm.value = pack.ai.comment; if (!drawerPick) pick(pack.ai.decision); upd(); }); wrap.append(useAi); }
+  const err = el('div', 'err'); err.style.display = 'none';
+  const submit = el('button', 'btn', 'Submit decision'); submit.type = 'button'; submit.disabled = true;
+  const btns = {};
+  function pick(id) { drawerPick = id; Object.entries(btns).forEach(([k, b]) => b.classList.toggle('on', k === id)); upd(); }
+  function upd() {
+    const ok = drawerPick && cm.value.trim().length >= 8; submit.disabled = !ok;
+    const diff = pack.ai && drawerPick && drawerPick !== pack.ai.decision; warn.style.display = diff ? 'block' : 'none';
+    if (diff) warn.textContent = `This differs from the AI recommendation (${pack.ai.label}). Say why in the comment.`;
+  }
+  t.outcomes.forEach(([id, label]) => { const b = el('button', 'btn ghost seg', label); b.type = 'button'; b.addEventListener('click', () => pick(id)); btns[id] = b; seg.append(b); });
+  if (drawerPick) { Object.entries(btns).forEach(([k, b]) => b.classList.toggle('on', k === drawerPick)); }
+  cm.addEventListener('input', upd);
+  submit.addEventListener('click', () => {
+    if (!drawerPick) return; if (cm.value.trim().length < 8) { err.textContent = 'Add a comment of at least a few words.'; err.style.display = 'block'; return; }
+    const label = t.outcomes.find((o) => o[0] === drawerPick)[1]; const values = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, v.value]));
+    const meta = pack.ai ? { ai: pack.ai.label, override: drawerPick !== pack.ai.decision } : null;
+    drawerTask = null; renderDrawer(); answer(run, t.id, drawerPick, label, values, cm.value.trim(), meta);
   });
-  c.append(choices, err); return c;
+  dec.append(el('label', 'lbl', 'Decision'), seg, warn, wrap, err, submit); body.append(dec);
+  upd();
 }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+$('#backdrop').addEventListener('click', closeDrawer);
 
-function renderAll() { renderCards(); drawGraph(); renderSide(); }
+function renderAll() { renderCards(); drawGraph(); renderSide(); syncDrawer(); }
 $('#reset').addEventListener('click', () => { if (runs[selected]) { runs[selected].token = 0; delete runs[selected]; } renderAll(); });
 renderAll();
 </script>
